@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>kaiwen子跳一跳</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:#F0EDE4;
+    font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    user-select:none; -webkit-user-select:none;
+    touch-action: none;
+  }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:1; }
+  canvas { display:block; background:#F0EDE4; touch-action:none; }
+
+  /* HUD */
+  #hud {
+    position:fixed; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:14px 18px; pointer-events:none;
+    font-weight:700; color:#2A2622;
+    letter-spacing:.5px; z-index:5;
+  }
+  #score { font-size:26px; font-variant-numeric: tabular-nums; }
+  #best  { font-size:13px; opacity:.55; margin-top:3px; }
+
+  /* Overlays */
+  .overlay {
+    position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:16px;
+    background:#F0EDE4;
+    text-align:center; padding:24px; z-index:10;
+  }
+  .overlay.hidden { display:none; }
+  .overlay h1 { font-size:30px; color:#2A2622; letter-spacing:2px; }
+  .overlay p  { font-size:15px; color:#5A544C; line-height:1.9; max-width:340px; }
+  .big { font-size:52px; font-weight:800; color:#2A2622; font-variant-numeric:tabular-nums; }
+  .btn {
+    margin-top:6px; padding:13px 40px; border:2px solid #2A2622;
+    background:#fff; color:#2A2622; border-radius:999px;
+    font-size:17px; font-weight:700; letter-spacing:1px;
+    cursor:pointer; transition: transform .08s, background .15s;
+  }
+  .btn:active { transform:scale(.95); background:#F5F2EA; }
+  .hint { font-size:13px; color:#8A8378; }
+  .kainenImg { width:104px; height:auto; margin-bottom:4px; }
+
+  .overBtns { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
+  .shareBtn { background:#2A2622; color:#fff; border-color:#2A2622; }
+  .shareBtn:active { background:#3D3833; }
+
+  /* 结束界面：名字输入 */
+  .nameRow {
+    display:flex; align-items:center; gap:8px;
+    margin-top:2px;
+  }
+  .nameRow label { font-size:14px; color:#5A544C; }
+  #playerName {
+    flex:0 0 130px; padding:9px 12px;
+    border:2px solid #D8D2C6; border-radius:10px;
+    background:#fff; font-size:15px; color:#2A2622;
+    font-family:inherit; outline:none;
+    -webkit-user-select:text; user-select:text;
+  }
+  #playerName:focus { border-color:#2A2622; }
+  .submitBtn { padding:9px 20px; font-size:14px; margin-top:0; }
+
+  /* 排行榜 */
+  .board {
+    width:100%; max-width:300px;
+    background:#fff; border:2px solid #2A2622; border-radius:14px;
+    padding:10px 14px; margin-top:2px;
+  }
+  .boardTitle { font-size:13px; font-weight:700; color:#2A2622;
+                 text-align:center; letter-spacing:1px; margin-bottom:6px; }
+  .boardMode { font-size:11px; font-weight:400; color:#8A8378; letter-spacing:0; }
+  .boardMode.online { color:#2E7D4F; }
+  .boardLoading { text-align:center; color:#A8A196; font-size:12.5px; padding:8px 0; }
+  .boardList {
+    list-style:none; margin:0; padding:0;
+    max-height:150px; overflow-y:auto;
+    font-size:13.5px; color:#3A3530;
+  }
+  .boardList li {
+    display:flex; align-items:center; gap:8px;
+    padding:4px 2px;
+    border-bottom:1px dashed #EAE5DA;
+  }
+  .boardList li:last-child { border-bottom:none; }
+  .boardList .rk { width:20px; font-weight:700; color:#8A8378; flex:0 0 auto; }
+  .boardList .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .boardList .sc { font-variant-numeric:tabular-nums; font-weight:700; }
+  .boardList li.me { background:#FBF3E6; border-radius:6px; }
+  .boardEmpty { text-align:center; color:#A8A196; font-size:12.5px; padding:6px 0; }
+
+  /* 第 0 名：无敌炫酷龙王 */
+  .boardList li.immortal {
+    background: linear-gradient(90deg,#FFF4D6,#FFE9A8,#FFF4D6);
+    border-radius:7px;
+    border-bottom:1px solid #E8D08A;
+    margin-bottom:3px;
+    padding:5px 4px;
+    animation: dragonGlow 2.2s ease-in-out infinite;
+  }
+  .boardList li.immortal .nm {
+    font-size:11.5px; font-weight:700; color:#8A5A00;
+    letter-spacing:0;
+  }
+  .boardList li.immortal .rk { color:#B8860B; }
+  .boardList li.immortal .sc {
+    color:#B8860B; font-size:15px;
+    text-shadow:0 0 6px rgba(255,190,60,.8);
+  }
+  @keyframes dragonGlow {
+    0%,100% { box-shadow: 0 0 0 rgba(255,190,60,0); }
+    50%     { box-shadow: 0 0 9px rgba(255,190,60,.75); }
+  }
+
+  /* 分享弹层 */
+  #sharePanel {
+    position:fixed; inset:0; z-index:30;
+    display:none; align-items:center; justify-content:center;
+    background:rgba(42,38,34,.45); padding:20px;
+  }
+  #sharePanel.show { display:flex; }
+  .shareCard {
+    background:#fff; border:2px solid #2A2622; border-radius:18px;
+    padding:22px 20px; max-width:420px; width:100%;
+    display:flex; flex-direction:column; gap:12px;
+  }
+  .shareCard h3 { font-size:17px; color:#2A2622; text-align:center; letter-spacing:1px; }
+  .shareCard textarea {
+    width:100%; height:76px; resize:none; border:1.5px solid #D8D2C6;
+    border-radius:10px; padding:10px; font-size:13px; line-height:1.6;
+    font-family:inherit; color:#3A3530; background:#FAF8F3;
+    -webkit-user-select:text; user-select:text;
+  }
+  .shareCard .row { display:flex; gap:10px; }
+  .shareCard .row .btn { flex:1; padding:10px 0; font-size:14px; margin:0; }
+  .copiedTip { text-align:center; font-size:12.5px; color:#2E7D4F; height:16px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+
+<div id="hud">
+  <div>
+    <div id="score">0</div>
+    <div id="best">最高 0</div>
+  </div>
+</div>
+
+<!-- 开始界面 -->
+<div class="overlay" id="startScreen">
+  <img class="kainenImg" src="assets/kainen-cat-run-filled.png" alt="">
+  <h1>kaiwen子跳一跳</h1>
+  <p>轻点 = 小跳 · <b>按住不放</b> = 大跳<br>躲开大蟒蛇、鬼魂、试卷和辣椒<br>大跳能够到空中的牛奶和巧克力</p>
+  <button class="btn" id="startBtn">开始游戏</button>
+  <div class="hint">手机直接点屏幕也能玩</div>
+</div>
+
+<!-- 结束界面 -->
+<div class="overlay hidden" id="overScreen">
+  <p style="letter-spacing:2px;margin-bottom:-6px;">GAME OVER</p>
+  <div class="big" id="finalScore">0</div>
+  <p id="newBest" style="color:#C8553D;font-weight:700;height:18px;margin-bottom:-4px;"></p>
+
+  <!-- 名字输入 -->
+  <div class="nameRow">
+    <label for="playerName">你的名字</label>
+    <input id="playerName" type="text" maxlength="10" placeholder="输入名字" autocomplete="off">
+    <button class="btn submitBtn" id="submitBtn">上榜！</button>
+  </div>
+
+  <!-- 排行榜 -->
+  <div class="board">
+    <div class="boardTitle">🏆 排行榜 <span id="boardMode" class="boardMode"></span></div>
+    <ol id="boardList" class="boardList"></ol>
+  </div>
+
+  <div class="overBtns">
+    <button class="btn" id="restartBtn">再来一次</button>
+    <button class="btn shareBtn" id="shareBtn">分享成绩</button>
+  </div>
+</div>
+
+<div id="sharePanel">
+  <div class="shareCard">
+    <h3>分享成绩</h3>
+    <textarea id="shareText" readonly></textarea>
+    <div class="row">
+      <button class="btn" id="copyBtn">复制文字</button>
+      <button class="btn" id="closeShare">关闭</button>
+    </div>
+    <div class="copiedTip" id="copiedTip"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+// ---------- 基础 ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+let DPR = Math.min(window.devicePixelRatio || 1, 2);
+let W = 0, H = 0;
+let GROUND_Y = 0;      // 地面线 y
+let SCALE = 1;         // 尺寸缩放（相对基准 900x420）
+
+const BASE_W = 900, BASE_H = 420;
+
+// ---------- 图片 ----------
+const IMG = {};
+const SRC = {
+  cat:    'assets/kainen-cat-run-filled.png',
+  snake:  'assets/obstacles/snake-filled.png',
+  ghost:  'assets/obstacles/ghost-filled.png',
+  paper:  'assets/obstacles/paperF-filled.png',
+  chili:  'assets/obstacles/chili-filled.png',
+  milk:   'assets/pickups/milk-filled.png',
+  choc:   'assets/pickups/chocolate-filled.png'
+};
+let loadedCount = 0, totalImgs = Object.keys(SRC).length;
+for (const k in SRC){
+  const img = new Image();
+  img.onload = () => { loadedCount++; };
+  img.onerror = () => { loadedCount++; console.warn('图片加载失败:', SRC[k]); };
+  img.src = SRC[k];
+  IMG[k] = img;
+}
+
+// ---------- 工具 ----------
+const rand  = (a,b) => a + Math.random()*(b-a);
+const randi = (a,b) => Math.floor(rand(a,b+1));
+const clamp = (v,a,b) => v<a?a:(v>b?b:v);
+
+// 帧率无关的平滑系数
+function damp(rate, dt){ return 1 - Math.pow(1-rate, dt*60); }
+
+// ---------- 游戏状态 ----------
+const STATE = { READY:0, PLAYING:1, OVER:2 };
+let state = STATE.READY;
+
+let score = 0;
+let best = Number(localStorage.getItem('kainen_best') || 0);
+
+let speed = 0;          // 世界滚动速度 px/s
+let baseSpeed = 300;
+let worldX = 0;         // 累计滚动距离（用于地面纹理）
+let elapsed = 0;        // 游戏经过时间
+
+// 主角
+const cat = {
+  x: 0, y: 0, w: 0, h: 0,
+  vy: 0, onGround: true,
+  squash: 1,      // 1 = 正常, <1 压扁, >1 拉伸
+  tilt: 0,
+  holding: false  // 是否仍按住（用于“按住跳更高”）
+};
+const GRAVITY = 2100;     // px/s^2 （松开后 / 普通下落的重力）
+const GRAVITY_HOLD = 1400; // 按住时重力更小 → 跳得更高更久（大跳）
+const JUMP_VEL = 880;      // 起跳初速度（小跳的基础）
+const BIG_JUMP_VEL = 880;  // 大跳也是同一初速，靠“按住减重力”实现更高
+const HOLD_MAX = 0.34;     // 最多按住多少秒能继续生效（防止无限飘）
+
+// 障碍 / 收集物
+let obstacles = [];
+let pickups = [];
+let passedObstacles = 0;    // 已通过障碍数（用于计分）
+let obstacleSpawnGap = 0;   // 距离下一个障碍生成还差多少 px
+
+// 牛奶/巧克力生成控制
+const MILK_EVERY_MIN = 8;
+const MILK_EVERY_MAX = 13;
+const CHOCO_CHANCE = 0.30;
+let nextMilkAt = 0;         // 在 “已通过障碍数” 达到多少时出牛奶
+let spawnAccum = 0;         // 以 “跳过障碍数” 为单位的累计
+
+// 障碍类型配置
+const OBSTACLE_TYPES = [
+  { key:'chili', weight: 34, scaleMin: .95, scaleMax: 1.12 },
+  { key:'paper', weight: 30, scaleMin: .95, scaleMax: 1.10 },
+  { key:'ghost', weight: 26, scaleMin: .95, scaleMax: 1.12 },
+  { key:'snake', weight: 10, scaleMin: .92, scaleMax: 1.00 }];
+
+function pickObstacleType(){
+  // 开局保护：前 3 个障碍不出蛇（蛇最长，新手容易跳不过）
+  const pool = passedObstacles < 3
+    ? OBSTACLE_TYPES.filter(t => t.key !== 'snake')
+    : OBSTACLE_TYPES;
+
+  const total = pool.reduce((s,t)=>s+t.weight,0);
+  let r = Math.random()*total;
+  for (const t of pool){
+    r -= t.weight;
+    if (r <= 0) return t;
+  }
+  return pool[0];
+}
+
+// ---------- 尺寸 ----------
+function resize(){
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+
+  // 逻辑画布保持 900 宽的比例，适配不同屏幕
+  W = BASE_W;
+  H = BASE_H;
+  // 在小屏幕上用 CSS 缩放显示
+  const scaleCss = Math.min(vw / W, vh / H);
+  canvas.style.width  = Math.floor(W * scaleCss) + 'px';
+  canvas.style.height = Math.floor(H * scaleCss) + 'px';
+
+  canvas.width  = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  GROUND_Y = H - 74;
+
+  // 主角尺寸
+  const targetH = Math.round(H * 0.26);   // 约 108px，画面更饱满
+  const aspect = (IMG.cat.naturalWidth && IMG.cat.naturalHeight)
+    ? IMG.cat.naturalWidth / IMG.cat.naturalHeight
+    : 627/579;
+  cat.h = targetH;
+  cat.w = targetH * aspect;
+  cat.x = Math.max(70, W * 0.16);
+  if (cat.onGround) cat.y = GROUND_Y - cat.h;
+}
+
+// ---------- 重置 ----------
+function resetGame(){
+  score = 0;
+  speed = baseSpeed;
+  worldX = 0;
+  elapsed = 0;
+  obstacles = [];
+  pickups = [];
+  popTexts = [];
+  passedObstacles = 0;
+  spawnAccum = 0;
+  nextMilkAt = randi(MILK_EVERY_MIN, MILK_EVERY_MAX);
+  obstacleSpawnGap = W * 0.75;
+
+  cat.y = GROUND_Y - cat.h;
+  cat.vy = 0;
+  cat.onGround = true;
+  cat.squash = 1;
+  cat.tilt = 0;
+
+  updateHUD();
+}
+
+// ---------- 跳跃（按下即跳，按住跳更高 —— 参考谷歌小恐龙） ----------
+let holdTimer = 0;   // 按住持续时间
+
+function pressDown(){
+  if (state === STATE.OVER) { startGame(); return; }
+  if (state === STATE.READY) { startGame(); return; }
+  if (!cat.onGround) return;
+
+  // 按下瞬间立即起跳
+  cat.vy = -JUMP_VEL;
+  cat.onGround = false;
+  cat.squash = 1.26;   // 起跳拉伸
+  cat.holding = true;
+  holdTimer = 0;
+}
+
+function releaseUp(){
+  // 松手 = 立刻恢复正常重力（小跳）
+  cat.holding = false;
+}
+
+// ---------- 生成 ----------
+function spawnObstacle(){
+  const t = pickObstacleType();
+  const img = IMG[t.key];
+  const aspect = img.naturalWidth / img.naturalHeight;
+
+  // 基准高度（画布逻辑尺寸）
+  let baseH;
+  if (t.key === 'snake') baseH = 59;       // 蛇很长，缩小 20% 保证开局能跳过
+  else if (t.key === 'paper') baseH = 104;
+  else if (t.key === 'ghost') baseH = 94;
+  else baseH = 90; // chili
+
+  const h = baseH * rand(t.scaleMin, t.scaleMax);
+  const w = h * aspect;
+
+  // ---- 双向避让：新障碍不能滚动到已有牛奶/巧克力的下方 ----
+  // 因为吃收集物需要起跳，收集物附近必须能安全起跳、落地
+  const SAFE_GAP = 180;
+  let spawnX = W + 20;
+  for (const p of pickups){
+    // 若障碍会经过收集物的水平范围，往后推，推到它之后
+    const pLeft = p.x - SAFE_GAP;
+    const pRight = p.x + p.w + SAFE_GAP;
+    if (spawnX + w > pLeft && spawnX < pRight){
+      spawnX = pRight + 40;
+    }
+  }
+
+  obstacles.push({
+    key: t.key,
+    x: spawnX,
+    y: GROUND_Y - h,
+    w, h,
+    passed: false
+  });
+}
+
+function spawnPickup(){
+  // 决定是牛奶还是巧克力
+  const isChoco = Math.random() < CHOCO_CHANCE;
+  const key = isChoco ? 'choc' : 'milk';
+  const img = IMG[key];
+  const aspect = img.naturalWidth / img.naturalHeight;
+
+  const h = isChoco ? 54 : 56;
+  const w = h * aspect;
+
+  // 放在必须跳起来才能吃到的位置
+  const maxTop = GROUND_Y - 150;
+  const minTop = GROUND_Y - 200;
+  const y = rand(minTop, maxTop);
+
+  // ---- 找一个安全的横向位置：不被任何障碍物“压住” ----
+  // 吃牛奶需要起跳，所以牛奶前后必须留出完整的「起跳-落地」空间，
+  // 否则玩家要么吃不到，要么为了吃牛奶而撞上障碍。
+  const SAFE = 190;          // 牛奶与障碍物之间至少要留的水平净空
+  const spawnX = findSafePickupX(w, SAFE);
+
+  if (spawnX === null){
+    // 实在找不到安全位置（障碍太密），这次就先不生成，等下一次
+    return;
+  }
+
+  pickups.push({
+    key, x: spawnX, y, w, h, collected:false
+  });
+}
+
+// 在屏幕右侧找一个不与障碍物重叠的落点；找不到返回 null
+function findSafePickupX(pickupW, safeGap){
+  const startX = W + 30;
+  const searchEnd = W + 900;   // 最多往后找这么远
+  const step = 20;
+
+  for (let x = startX; x <= searchEnd; x += step){
+    let ok = true;
+    for (const o of obstacles){
+      // 障碍物占据 [o.x, o.x+o.w]，牛奶占据 [x, x+pickupW]
+      const pLeft = x - safeGap;
+      const pRight = x + pickupW + safeGap;
+      if (o.x < pRight && o.x + o.w > pLeft){
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return x;
+  }
+  return null;
+}
+
+// ---------- 飘字特效 ----------
+let popTexts = [];
+
+function spawnPopText(x, y, text, color){
+  popTexts.push({ x, y, text, color, life: 1.0, vy: -70 });
+}
+
+function updatePopTexts(dt){
+  for (let i = popTexts.length - 1; i >= 0; i--){
+    const p = popTexts[i];
+    p.y += p.vy * dt;
+    p.vy *= 0.94;              // 逐渐减速
+    p.life -= dt * 1.1;        // 约 0.9 秒消失
+    if (p.life <= 0) popTexts.splice(i, 1);
+  }
+}
+
+function drawPopTexts(){
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 16px "PingFang SC","Microsoft YaHei",sans-serif';
+  for (const p of popTexts){
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    ctx.strokeText(p.text, p.x, p.y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.restore();
+}
+
+// ---------- 更新 ----------
+function update(dt){
+  if (state !== STATE.PLAYING){
+    // 待机时让主角做点小呼吸
+    if (state === STATE.READY){
+      cat.squash = 1 + Math.sin(performance.now()/420) * 0.025;
+    }
+    return;
+  }
+
+  elapsed += dt;
+  updatePopTexts(dt);
+
+  // 速度持续变快（无上限，越玩越难）
+  speed = baseSpeed + elapsed * 11 + passedObstacles * 1.8;
+
+  const dx = speed * dt;
+  worldX += dx;
+
+  // ---- 跳跃物理（按住时重力小 → 跳得更高 = 大跳） ----
+  if (!cat.onGround){
+    // 按住且没超过上限：用小重力（大跳）；否则正常重力（小跳）
+    if (cat.holding && holdTimer < HOLD_MAX && cat.vy < 0){
+      holdTimer += dt;
+      cat.vy += GRAVITY_HOLD * dt;
+    } else {
+      cat.vy += GRAVITY * dt;
+    }
+    cat.y  += cat.vy * dt;
+
+    const floorY = GROUND_Y - cat.h;
+    if (cat.y >= floorY){
+      cat.y = floorY;
+      cat.vy = 0;
+      cat.onGround = true;
+      cat.holding = false;
+      holdTimer = 0;
+      cat.squash = 0.78;   // 落地压扁
+    }
+    cat.tilt = clamp(cat.vy / 2600, -0.05, 0.12);
+  } else {
+    cat.tilt *= (1 - damp(0.25, dt));
+  }
+  // squash 回弹
+  cat.squash += (1 - cat.squash) * damp(0.22, dt);
+
+  // ---- 生成障碍 ----
+  obstacleSpawnGap -= dx;
+  if (obstacleSpawnGap <= 0){
+    spawnObstacle();
+    // 间距随速度自适应：核心是保证「反应时间」随速度提升不被压缩
+    // 最小间隔按“至少 1.35 秒的飞行时间”来算（跳跃滞空约 0.84~1.02s）
+    const MIN_REACT_TIME = 1.35;
+    const minGap = Math.max(300, speed * MIN_REACT_TIME);
+    const maxGap = minGap + Math.max(120, speed * 0.45);
+    obstacleSpawnGap = rand(minGap, maxGap);
+  }
+
+  // ---- 障碍移动 & 碰撞 ----
+  for (let i = obstacles.length - 1; i >= 0; i--){
+    const o = obstacles[i];
+    o.x -= dx;
+
+    // 计分：完全通过主角
+    if (!o.passed && o.x + o.w < cat.x){
+      o.passed = true;
+      passedObstacles++;
+      score += 1;                 // 跳过一个障碍 +1 分
+      updateHUD();
+
+      // 牛奶生成判断
+      if (passedObstacles >= nextMilkAt){
+        spawnPickup();
+        nextMilkAt = passedObstacles + randi(MILK_EVERY_MIN, MILK_EVERY_MAX);
+      }
+    }
+
+    // 碰撞盒（略微内缩，更宽容）
+    const padX = o.w * 0.16, padY = o.h * 0.10;
+    const ob = { x:o.x+padX, y:o.y+padY, w:o.w-padX*2, h:o.h-padY*2 };
+    const cb = { x:cat.x+cat.w*0.22, y:cat.y+cat.h*0.14,
+                 w:cat.w*0.56, h:cat.h*0.80 };
+
+    if (ob.x < cb.x + cb.w && ob.x + ob.w > cb.x &&
+        ob.y < cb.y + cb.h && ob.y + ob.h > cb.y){
+      gameOver();
+      return;
+    }
+
+    if (o.x + o.w < -60) obstacles.splice(i,1);
+  }
+
+  // ---- 收集物 ----
+  for (let i = pickups.length - 1; i >= 0; i--){
+    const p = pickups[i];
+    p.x -= dx;
+
+    const pb = { x:p.x+p.w*0.12, y:p.y+p.h*0.12, w:p.w*0.76, h:p.h*0.76 };
+    const cb = { x:cat.x+cat.w*0.20, y:cat.y+cat.h*0.12,
+                 w:cat.w*0.60, h:cat.h*0.82 };
+    if (!p.collected && pb.x < cb.x+cb.w && pb.x+pb.w > cb.x &&
+        pb.y < cb.y+cb.h && pb.y+pb.h > cb.y){
+      p.collected = true;
+      score += (p.key === 'choc' ? 20 : 10);
+      updateHUD();
+      // 吃掉的小特效：飘一下提示文字
+      spawnPopText(
+        p.x + p.w/2, p.y + p.h/2,
+        p.key === 'choc' ? '+20 🍫' : '+10 🥛',
+        p.key === 'choc' ? '#8A5A2B' : '#3E7C5A'
+      );
+    }
+    if (p.x + p.w < -60) pickups.splice(i,1);
+  }
+}
+
+// ---------- 绘制 ----------
+function drawGround(){
+  ctx.save();
+  // 地面底色条（很淡）
+  ctx.fillStyle = '#E7E2D6';
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // 手绘感的地面线
+  ctx.strokeStyle = '#2A2622';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.lineTo(W, GROUND_Y);
+  ctx.stroke();
+
+  // 地面纹理短斜线（随时间滚动，制造速度感）
+  ctx.strokeStyle = 'rgba(42,38,34,.20)';
+  ctx.lineWidth = 2;
+  const seg = 46;
+  const offset = worldX % seg;
+  for (let x = -offset; x < W + seg; x += seg){
+    ctx.beginPath();
+    ctx.moveTo(x + 8, GROUND_Y + 12);
+    ctx.lineTo(x - 4, GROUND_Y + 30);
+    ctx.stroke();
+  }
+
+  // 远处淡淡的装饰小点（视差）
+  const off2 = (worldX * 0.25) % 220;
+  ctx.fillStyle = 'rgba(42,38,34,.08)';
+  for (let x = -off2; x < W + 220; x += 220){
+    ctx.beginPath();
+    ctx.arc(x + 60, GROUND_Y - 120, 2.5, 0, Math.PI*2);
+    ctx.arc(x + 150, GROUND_Y - 165, 2, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawCat(){
+  const img = IMG.cat;
+  if (!img.complete || !img.naturalWidth) return;
+
+  const sx = cat.squash;
+  const dw = cat.w * (1/sx > 1 ? Math.min(1/sx, 1.28) : 1/sx);
+  const dh = cat.h * sx;
+  const cx = cat.x + cat.w/2;
+  const by = cat.y + cat.h;   // 底部对齐地面
+
+  ctx.save();
+  ctx.translate(cx, by);
+  ctx.rotate(cat.tilt);
+  ctx.drawImage(img, -dw/2, -dh, dw, dh);
+  ctx.restore();
+}
+
+function drawObstacles(){
+  for (const o of obstacles){
+    const img = IMG[o.key];
+    if (!img.complete || !img.naturalWidth) continue;
+    ctx.drawImage(img, o.x, o.y, o.w, o.h);
+  }
+}
+
+function drawPickups(){
+  const t = performance.now() / 1000;
+  for (const p of pickups){
+    if (p.collected) continue;          // 已吃掉的不再绘制
+    const img = IMG[p.key];
+    if (!img.complete || !img.naturalWidth) continue;
+    const bob = Math.sin(t*3 + p.x*0.02) * 3;
+    ctx.save();
+    // 小光晕，让人一眼看到能吃
+    const gx = p.x + p.w/2, gy = p.y + p.h/2 + bob;
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, p.w*1.1);
+    g.addColorStop(0, 'rgba(255,255,255,.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(gx, gy, p.w*1.1, 0, Math.PI*2);
+    ctx.fill();
+    ctx.drawImage(img, p.x, p.y + bob, p.w, p.h);
+    ctx.restore();
+  }
+}
+
+// 蓄力时不显示进度条，仅靠角色“压低身子”做视觉反馈
+
+function render(){
+  ctx.clearRect(0, 0, W, H);
+
+  // 背景
+  ctx.fillStyle = '#F0EDE4';
+  ctx.fillRect(0, 0, W, H);
+
+  drawGround();
+  drawPickups();
+  drawObstacles();
+  drawCat();
+  drawPopTexts();
+
+  // READY 状态下的提示
+  if (state === STATE.READY){
+    ctx.save();
+    ctx.globalAlpha = 0.55 + Math.sin(performance.now()/400)*0.18;
+    ctx.fillStyle = '#2A2622';
+    ctx.font = '600 17px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('按空格 / 点击屏幕 起跳', W/2, GROUND_Y - 150);
+    ctx.restore();
+  }
+}
+
+// ---------- 主循环 ----------
+let lastTime = 0;
+function loop(now){
+  const dt = lastTime ? Math.min((now - lastTime)/1000, 0.05) : 0.016;
+  lastTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ---------- HUD / 流程 ----------
+const scoreEl  = document.getElementById('score');
+const bestEl   = document.getElementById('best');
+const startSc  = document.getElementById('startScreen');
+const overSc   = document.getElementById('overScreen');
+const finalEl  = document.getElementById('finalScore');
+const newBestEl= document.getElementById('newBest');
+
+function updateHUD(){
+  scoreEl.textContent = score;
+  bestEl.textContent = '最高 ' + best;
+}
+
+function startGame(){
+  resetGame();
+  state = STATE.PLAYING;
+  startSc.classList.add('hidden');
+  overSc.classList.add('hidden');
+}
+
+function gameOver(){
+  state = STATE.OVER;
+  let isNew = false;
+  if (score > best){
+    best = score;
+    localStorage.setItem('kainen_best', String(best));
+    isNew = true;
+  }
+  finalEl.textContent = score;
+  newBestEl.textContent = isNew ? '🎉 新纪录！' : '';
+  bestEl.textContent = '最高 ' + best;
+
+  // 刷新排行榜（云端优先，失败自动退回本地），重置“上榜”按钮
+  refreshCloudBoard(null);
+  submitBtn.disabled = false;
+  submitBtn.textContent = '上榜！';
+  submitBtn.style.opacity = '1';
+
+  overSc.classList.remove('hidden');
+  // 摔倒效果
+  cat.squash = 0.7;
+}
+
+// ---------- 输入（按下蓄力 / 松开起跳） ----------
+function handlePress(e){
+  if (e) e.preventDefault();
+  pressDown();
+}
+function handleRelease(e){
+  if (e) e.preventDefault();
+  releaseUp();
+}
+
+// 键盘：按住空格蓄力，松开起跳
+window.addEventListener('keydown', (e) => {
+  // 在输入框里打字时不触发跳跃
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W'){
+    e.preventDefault();
+    if (e.repeat) return;          // 长按只触发一次（靠计时蓄力）
+    handlePress(e);
+  }
+}, {passive:false});
+
+window.addEventListener('keyup', (e) => {
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W'){
+    e.preventDefault();
+    handleRelease(e);
+  }
+}, {passive:false});
+
+// 触摸（手机）：按住蓄力，松开起跳
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  handlePress(e);
+}, {passive:false});
+
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  handleRelease(e);
+}, {passive:false});
+
+canvas.addEventListener('touchcancel', (e) => {
+  handleRelease(e);
+}, {passive:false});
+
+// 鼠标：按住蓄力，松开起跳
+canvas.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  handlePress(e);
+});
+
+window.addEventListener('mouseup', (e) => {
+  handleRelease(e);
+});
+
+document.getElementById('startBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  startGame();
+});
+document.getElementById('restartBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  startGame();
+});
+
+// 防止双指缩放
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+window.addEventListener('resize', () => { resize(); });
+
+// ============================================================
+//  在线排行榜配置（JSONBin）
+//  拿到 API Key 和 Bin ID 后填到这里，游戏就变成"全网排行榜"
+//  留空则自动使用本机排行榜
+// ============================================================
+const CLOUD = {
+  API_KEY: '',        // 例如: '$2b$10$xxxxxxxxxxxxxx'
+  BIN_ID:  '',        // 例如: '6750abc1acd3cb34a8xxxxxx'
+  ENDPOINT: 'https://api.jsonbin.io/v3/b'
+};
+
+// 是否启用了云端
+const CLOUD_ON = Boolean(CLOUD.API_KEY && CLOUD.BIN_ID);
+
+// 从云端读取排行榜
+async function cloudLoad(){
+  const res = await fetch(`${CLOUD.ENDPOINT}/${CLOUD.BIN_ID}/latest`, {
+    headers: { 'X-Access-Key': CLOUD.API_KEY },
+    cache: 'no-store'
+  });
+  if (!res.ok) throw new Error('读取失败 ' + res.status);
+  const data = await res.json();
+  const rec = data.record;
+  return Array.isArray(rec) ? rec : [];
+}
+
+// 提交一条成绩到云端（先读后写，避免覆盖）
+async function cloudSubmit(entry){
+  // 1. 读现有
+  const list = await cloudLoad();
+
+  // 2. 合并 + 排序 + 截断
+  const merged = list.concat([entry]);
+  merged.sort((a,b) => b.score - a.score || a.ts - b.ts);
+  const top = merged.slice(0, BOARD_MAX);
+
+  // 3. 写回
+  const res = await fetch(`${CLOUD.ENDPOINT}/${CLOUD.BIN_ID}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Access-Key': CLOUD.API_KEY
+    },
+    body: JSON.stringify(top)
+  });
+  if (!res.ok) throw new Error('上传失败 ' + res.status);
+  return top;
+}
+
+// ---------- 排行榜 ----------
+const BOARD_KEY = 'kainen_board_v1';
+const NAME_KEY  = 'kainen_player_name';
+const BOARD_MAX = 10;
+
+function loadBoard(){
+  try {
+    const raw = localStorage.getItem(BOARD_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch(e){ return []; }
+}
+function saveBoard(list){
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(list)); } catch(e){}
+}
+
+// 永远第一的“龙王”条目
+const DRAGON_KING = {
+  name: '无敌炫酷龙王（我开挂了 你们别想超过我）',
+  score: Infinity,
+  ts: 0,
+  immortal: true
+};
+
+// 渲染排行榜到界面；data 为要显示的列表（不传则用本地）
+function renderBoard(highlight, data){
+  const list = data || loadBoard();
+  boardList.innerHTML = '';
+
+  // 第 0 名：龙王，永远在第一位
+  const dr = document.createElement('li');
+  dr.className = 'immortal';
+  dr.innerHTML =
+    '<span class="rk">👑</span>' +
+    '<span class="nm"></span>' +
+    '<span class="sc">∞</span>';
+  dr.querySelector('.nm').textContent = DRAGON_KING.name;
+  boardList.appendChild(dr);
+
+  // 用户自己的成绩
+  if (!list.length){
+    const empty = document.createElement('div');
+    empty.className = 'boardEmpty';
+    empty.textContent = '还没有成绩，来当第一名吧';
+    boardList.appendChild(empty);
+    return;
+  }
+
+  list.forEach((item, i) => {
+    const li = document.createElement('li');
+    if (highlight && item.ts === highlight.ts && item.name === highlight.name && item.score === highlight.score){
+      li.className = 'me';
+    }
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i+1);
+    li.innerHTML =
+      '<span class="rk">' + medal + '</span>' +
+      '<span class="nm"></span>' +
+      '<span class="sc">' + item.score + '</span>';
+    li.querySelector('.nm').textContent = item.name || '无名氏';
+    boardList.appendChild(li);
+  });
+}
+
+// 提交成绩到排行榜
+async function submitScore(){
+  const name = (playerName.value || '').trim().slice(0, 10) || '无名氏';
+  try { localStorage.setItem(NAME_KEY, name); } catch(e){}
+
+  const entry = { name, score, ts: Date.now() };
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = '提交中...';
+  submitBtn.style.opacity = '0.65';
+
+  // ---- 优先提交到云端 ----
+  if (CLOUD_ON){
+    try {
+      const top = await cloudSubmit(entry);
+      const inBoard = top.some(x => x.ts === entry.ts && x.name === entry.name);
+      renderBoard(inBoard ? entry : null, top);
+      setBoardMode(true);
+      submitBtn.textContent = inBoard ? '已上榜 ✓' : '未进前十';
+      return;
+    } catch (err){
+      console.warn('云端提交失败，改存本地:', err.message);
+      setBoardMode(false);
+      // 失败则退回本地
+    }
+  }
+
+  // ---- 本地排行榜 ----
+  const list = loadBoard();
+  list.push(entry);
+  list.sort((a,b) => b.score - a.score || a.ts - b.ts);
+  const trimmed = list.slice(0, BOARD_MAX);
+  saveBoard(trimmed);
+
+  const inBoard = trimmed.some(x => x.ts === entry.ts && x.name === entry.name && x.score === entry.score);
+  renderBoard(inBoard ? entry : null, trimmed);
+
+  submitBtn.textContent = inBoard ? '已上榜 ✓' : '未进前十';
+  submitBtn.style.opacity = '0.65';
+}
+
+// 更新排行榜模式提示
+function setBoardMode(isCloud){
+  const el = document.getElementById('boardMode');
+  if (!el) return;
+  if (isCloud){
+    el.textContent = '· 全网';
+    el.className = 'boardMode online';
+  } else {
+    el.textContent = CLOUD_ON ? '· 本机(离线)' : '· 本机';
+    el.className = 'boardMode';
+  }
+}
+
+// 刷新云端排行榜（游戏结束时调用）
+async function refreshCloudBoard(highlight){
+  if (!CLOUD_ON) { setBoardMode(false); return; }
+  boardList.innerHTML = '<div class="boardLoading">加载中...</div>';
+  try {
+    const list = await cloudLoad();
+    setBoardMode(true);
+    renderBoard(highlight || null, list);
+  } catch (err){
+    console.warn('云端读取失败:', err.message);
+    setBoardMode(false);
+    renderBoard(highlight || null);
+  }
+}
+
+// ---------- 排行榜 DOM ----------
+const playerName = document.getElementById('playerName');
+const submitBtn  = document.getElementById('submitBtn');
+const boardList  = document.getElementById('boardList');
+
+// 恢复上次用的名字
+try {
+  const savedName = localStorage.getItem(NAME_KEY);
+  if (savedName) playerName.value = savedName;
+} catch(e){}
+
+submitBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  submitScore();
+});
+playerName.addEventListener('keydown', (e) => {
+  e.stopPropagation();   // 避免空格触发跳跃
+  if (e.key === 'Enter'){ submitScore(); }
+});
+
+// ---------- 分享 ----------
+const shareBtn   = document.getElementById('shareBtn');
+const sharePanel = document.getElementById('sharePanel');
+const shareText  = document.getElementById('shareText');
+const copyBtn    = document.getElementById('copyBtn');
+const copiedTip  = document.getElementById('copiedTip');
+const closeShare = document.getElementById('closeShare');
+
+// 从 URL 读取 “被挑战” 的信息： ?score=123
+const urlParams = new URLSearchParams(location.search);
+const challengeScore = parseInt(urlParams.get('score'), 10);
+
+function buildShareText(){
+  const lines = [];
+  lines.push(`🐱 我在「kaiwen子跳一跳」得了 ${score} 分！`);
+  if (best > score) lines.push(`我的最高纪录是 ${best} 分`);
+  lines.push('');
+  if (challengeScore && !isNaN(challengeScore)){
+    if (score > challengeScore) lines.push(`🏆 已经超过你的 ${challengeScore} 分啦`);
+    else lines.push(`你之前是 ${challengeScore} 分，来超过我吧`);
+  } else {
+    lines.push('你能超过我吗？');
+  }
+  return lines.join('\n');
+}
+
+// 分享只带分数（本地游戏没有服务器，链接本身指向同一个文件）
+function buildShareUrl(){
+  // 如果是通过 http/https 打开的，可以直接拼查询参数
+  // 如果是 file:// 打开的，说明对方需要拿到这个文件，提示手动发送
+  const u = new URL(location.href);
+  u.hash = '';
+  u.search = '?score=' + encodeURIComponent(score);
+  return u.toString();
+}
+
+shareBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  shareText.value =
+    buildShareText() + '\n\n' +
+    '游戏文件：index.html（连同 assets 文件夹一起发给朋友，双击就能玩）';
+  copiedTip.textContent = '';
+  sharePanel.classList.add('show');
+  setTimeout(() => {
+    shareText.focus();
+    shareText.setSelectionRange(0, shareText.value.length);
+  }, 60);
+});
+
+copyBtn.addEventListener('click', async () => {
+  const txt = shareText.value;
+  try {
+    await navigator.clipboard.writeText(txt);
+    copiedTip.textContent = '已复制到剪贴板 ✓';
+  } catch (err){
+    shareText.select();
+    document.execCommand('copy');
+    copiedTip.textContent = '已复制 ✓';
+  }
+  setTimeout(() => { copiedTip.textContent = ''; }, 1800);
+});
+
+closeShare.addEventListener('click', () => sharePanel.classList.remove('show'));
+sharePanel.addEventListener('click', (e) => {
+  if (e.target === sharePanel) sharePanel.classList.remove('show');
+});
+
+// 如果是从分享链接打开，把对方的成绩显示在开始界面
+if (challengeScore && !isNaN(challengeScore) && challengeScore > 0){
+  const startP = document.querySelector('#startScreen p');
+  if (startP){
+    startP.insertAdjacentHTML('afterend',
+      `<p style="color:#C8553D;font-weight:700;">挑战目标：${challengeScore} 分</p>`);
+  }
+}
+
+// ---------- 启动 ----------
+function boot(){
+  resize();
+  resetGame();
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+
+// 等图片加载完（最多等 2 秒）
+let waited = 0;
+const waitImgs = setInterval(() => {
+  waited += 100;
+  if (loadedCount >= totalImgs || waited > 2000){
+    clearInterval(waitImgs);
+    resize();
+    boot();
+  }
+}, 100);
+
+})();
+</script>
+</body>
+</html>
